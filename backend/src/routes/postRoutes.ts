@@ -9,7 +9,9 @@ import {
   getPostById,
   getAdminPostById,
   deletePost,
-  updatePost
+  updatePost,
+  searchPosts,
+  getPaginatedPosts
 } from "../controllers/postController";
 
 import {
@@ -41,6 +43,10 @@ router.get(
   "/category/:slug",
   getPostsByCategory
 );
+
+router.get("/search", searchPosts);
+
+router.get("/paginated", getPaginatedPosts);
 
 router.get("/:id", getPostById);
 

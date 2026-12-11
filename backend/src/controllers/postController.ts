@@ -10,7 +10,10 @@ import {
   deletePostById,
   updatePostById,
   PostInput,
-  PostStatus
+  PostStatus,
+  searchPublishedPosts,
+  getPaginatedPublishedPosts,
+  PostSortOption
 } from "../models/postModel";
 
 type AuthenticatedRequest = Request & {
@@ -22,18 +25,43 @@ type AuthenticatedRequest = Request & {
 };
 
 // Public: get published posts
+
 export const getPosts = async (
-  _req: Request,
+  req: Request,
   res: Response
 ): Promise<void> => {
   try {
-    const posts = await getAllPosts();
-    res.json(posts);
+    const allowedSortOptions = ["newest", "oldest", "title"];
+
+    const requestedSort =
+      typeof req.query.sort === "string"
+        ? req.query.sort
+        : "newest";
+
+    if (!allowedSortOptions.includes(requestedSort)) {
+      res.status(400).json({
+        message: "Invalid sort option",
+        allowedOptions: allowedSortOptions
+      });
+      return;
+    }
+
+    const posts = await getAllPosts(requestedSort as PostSortOption);
+
+    res.status(200).json({
+      count: posts.length,
+      sort: requestedSort,
+      posts
+    });
   } catch (error) {
     console.error("Get posts error:", error);
-    res.status(500).json({ message: "Failed to get posts" });
+
+    res.status(500).json({
+      message: "Failed to get posts"
+    });
   }
 };
+
 
 // Public: get published posts by category
 export const getPostsByCategory = async (
@@ -341,3 +369,112 @@ export const deletePost = async (
     });
   }
 };
+
+
+export const searchPosts = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const query =
+      typeof req.query.q === "string"
+        ? req.query.q.trim()
+        : "";
+
+    if (!query) {
+      res.status(400).json({
+        message: "Search query is required"
+      });
+      return;
+    }
+
+    if (query.length > 200) {
+      res.status(400).json({
+        message: "Search query must not exceed 200 characters"
+      });
+      return;
+    }
+
+    const posts = await searchPublishedPosts(query);
+
+    res.status(200).json({
+      count: posts.length,
+      posts
+    });
+  } catch (error) {
+    console.error("Search posts error:", error);
+
+    res.status(500).json({
+      message: "Failed to search posts"
+    });
+  }
+};
+
+
+export const getPaginatedPosts = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
+
+    const allowedSortOptions: PostSortOption[] = [
+      "newest",
+      "oldest",
+      "title"
+    ];
+
+    const requestedSort =
+      typeof req.query.sort === "string"
+        ? req.query.sort
+        : "newest";
+
+    if (!allowedSortOptions.includes(requestedSort as PostSortOption)) {
+      res.status(400).json({
+        message: "Invalid sort option",
+        allowedOptions: allowedSortOptions
+      });
+      return;
+    }
+
+    const sort = requestedSort as PostSortOption;
+
+    const searchTerm =
+      typeof req.query.q === "string"
+        ? req.query.q.trim()
+        : "";
+
+    if (searchTerm.length > 200) {
+      res.status(400).json({
+        message: "Search query must not exceed 200 characters"
+      });
+      return;
+    }
+
+    const result = await getPaginatedPublishedPosts(
+      page,
+      limit,
+      sort,
+      searchTerm
+    );
+
+    res.status(200).json({
+      count: result.count,
+      page,
+      limit,
+      totalPages: Math.ceil(result.count / limit),
+      sort,
+      search: searchTerm,
+      posts: result.posts
+    });
+  } catch (error) {
+    console.error("Get paginated posts error:", error);
+
+    res.status(500).json({
+      message: "Failed to get paginated posts"
+    });
+  }
+};
+
+

@@ -1,5 +1,6 @@
 
 import { Request, Response } from "express";
+import { AuthRequest } from "../middleware/authMiddleware";
 import sql from "mssql";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -80,40 +81,18 @@ export const login = async (req: Request, res: Response) => {
   }
 };
 
-export const getCurrentUser = (req: Request, res: Response) => {
-  const header = req.headers.authorization;
-
-  if (!header?.startsWith("Bearer ")) {
-    return res.status(401).json({
+export const getCurrentUser = (
+  req: AuthRequest,
+  res: Response
+): void => {
+  if (!req.user) {
+    res.status(401).json({
       message: "Authentication required"
     });
+    return;
   }
 
-  const secret = process.env.JWT_SECRET;
-
-  if (!secret) {
-    return res.status(500).json({
-      message: "Authentication is not configured"
-    });
-  }
-
-  try {
-    const decoded = jwt.verify(
-      header.slice(7),
-      secret
-    ) as {
-      id: number;
-      email: string;
-      role: string;
-    };
-
-    return res.json({
-      user: decoded
-    });
-
-  } catch {
-    return res.status(401).json({
-      message: "Invalid or expired token"
-    });
-  }
+  res.status(200).json({
+    user: req.user
+  });
 };

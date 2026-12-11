@@ -2,6 +2,7 @@
 import sql from "mssql";
 import { getDB } from "../config/database";
 
+
 export type PostStatus = "DRAFT" | "PUBLISHED";
 
 export interface PostInput {
@@ -90,8 +91,20 @@ const getUniqueSlug = async (
 };
 
 // Public: published posts only
-export const getAllPosts = async (): Promise<Post[]> => {
+
+export type PostSortOption = "newest" | "oldest" | "title";
+
+export const getAllPosts = async (
+  sort: PostSortOption = "newest"
+): Promise<Post[]> => {
   const pool = getDB();
+
+  const orderBy =
+    sort === "oldest"
+      ? "p.PublishedAt ASC, p.CreatedAt ASC"
+      : sort === "title"
+        ? "p.Title ASC"
+        : "p.PublishedAt DESC, p.CreatedAt DESC";
 
   const result = await pool.request().query(`
     SELECT ${postFields}
@@ -99,11 +112,12 @@ export const getAllPosts = async (): Promise<Post[]> => {
     LEFT JOIN dbo.Categories c
       ON p.CategoryId = c.Id
     WHERE p.Status = 'PUBLISHED'
-    ORDER BY p.PublishedAt DESC, p.CreatedAt DESC
+    ORDER BY ${orderBy}
   `);
 
   return result.recordset;
 };
+
 
 // Public: published posts by category slug
 export const getPublishedPostsByCategorySlug = async (
@@ -305,4 +319,103 @@ export const deletePostById = async (
   }
 
   return existingPost;
+};
+
+
+export const searchPublishedPosts = async (
+  searchTerm: string
+): Promise<Post[]> => {
+  const pool = getDB();
+
+  const result = await pool.request()
+    .input("searchTerm", sql.NVarChar(200), `%${searchTerm}%`)
+    .query(`
+      SELECT ${postFields}
+      FROM dbo.Posts p
+      LEFT JOIN dbo.Categories c
+        ON p.CategoryId = c.Id
+      WHERE
+        p.Status = 'PUBLISHED'
+        AND (
+          p.Title LIKE @searchTerm
+          OR p.Content LIKE @searchTerm
+          OR p.Summary LIKE @searchTerm
+        )
+      ORDER BY p.PublishedAt DESC, p.CreatedAt DESC
+    `);
+
+  return result.recordset;
+};
+
+
+export interface PaginatedPosts {
+  posts: Post[];
+  count: number;
+}
+
+export const getPaginatedPublishedPosts = async (
+  page: number,
+  limit: number,
+  sort: PostSortOption = "newest",
+  searchTerm: string = ""
+): Promise<PaginatedPosts> => {
+  const pool = getDB();
+  const offset = (page - 1) * limit;
+
+  const orderBy =
+    sort === "oldest"
+      ? "p.PublishedAt ASC, p.CreatedAt ASC"
+      : sort === "title"
+        ? "p.Title ASC"
+        : "p.PublishedAt DESC, p.CreatedAt DESC";
+
+  const request = pool.request();
+
+  let whereClause = "p.Status = 'PUBLISHED'";
+
+  if (searchTerm.trim()) {
+    request.input(
+      "searchTerm",
+      sql.NVarChar(200),
+      `%${searchTerm.trim()}%`
+    );
+
+    whereClause += `
+      AND (
+        p.Title LIKE @searchTerm
+        OR p.Content LIKE @searchTerm
+        OR p.Summary LIKE @searchTerm
+      )
+    `;
+  }
+
+  const countResult = await request.query(`
+    SELECT COUNT(*) AS count
+    FROM dbo.Posts p
+    WHERE ${whereClause}
+  `);
+
+  const result = await pool.request()
+    .input("offset", sql.Int, offset)
+    .input("limit", sql.Int, limit)
+    .input(
+      "searchTerm",
+      sql.NVarChar(200),
+      `%${searchTerm.trim()}%`
+    )
+    .query(`
+      SELECT ${postFields}
+      FROM dbo.Posts p
+      LEFT JOIN dbo.Categories c
+        ON p.CategoryId = c.Id
+      WHERE ${whereClause}
+      ORDER BY ${orderBy}
+      OFFSET @offset ROWS
+      FETCH NEXT @limit ROWS ONLY
+    `);
+
+  return {
+    posts: result.recordset,
+    count: countResult.recordset[0].count
+  };
 };
