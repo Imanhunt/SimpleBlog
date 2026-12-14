@@ -425,6 +425,11 @@ export const getPaginatedPosts = async (
       "title"
     ];
 
+    const categorySlug =
+      typeof req.query.category === "string"
+      ? req.query.category.trim()
+      : "";
+
     const requestedSort =
       typeof req.query.sort === "string"
         ? req.query.sort
@@ -456,7 +461,8 @@ export const getPaginatedPosts = async (
       page,
       limit,
       sort,
-      searchTerm
+      searchTerm,
+      categorySlug
     );
 
     res.status(200).json({

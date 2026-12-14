@@ -353,11 +353,13 @@ export interface PaginatedPosts {
   count: number;
 }
 
+
 export const getPaginatedPublishedPosts = async (
   page: number,
   limit: number,
   sort: PostSortOption = "newest",
-  searchTerm: string = ""
+  searchTerm: string = "",
+  categorySlug: string = ""
 ): Promise<PaginatedPosts> => {
   const pool = getDB();
   const offset = (page - 1) * limit;
@@ -369,17 +371,9 @@ export const getPaginatedPublishedPosts = async (
         ? "p.Title ASC"
         : "p.PublishedAt DESC, p.CreatedAt DESC";
 
-  const request = pool.request();
-
   let whereClause = "p.Status = 'PUBLISHED'";
 
   if (searchTerm.trim()) {
-    request.input(
-      "searchTerm",
-      sql.NVarChar(200),
-      `%${searchTerm.trim()}%`
-    );
-
     whereClause += `
       AND (
         p.Title LIKE @searchTerm
@@ -389,33 +383,77 @@ export const getPaginatedPublishedPosts = async (
     `;
   }
 
-  const countResult = await request.query(`
+  if (categorySlug.trim()) {
+    whereClause += `
+      AND EXISTS (
+        SELECT 1
+        FROM dbo.Categories cat
+        WHERE cat.Id = p.CategoryId
+          AND cat.Slug = @categorySlug
+      )
+    `;
+  }
+
+  // Count query
+  const countRequest = pool.request();
+
+  if (searchTerm.trim()) {
+    countRequest.input(
+      "searchTerm",
+      sql.NVarChar(200),
+      `%${searchTerm.trim()}%`
+    );
+  }
+
+  if (categorySlug.trim()) {
+    countRequest.input(
+      "categorySlug",
+      sql.NVarChar(120),
+      categorySlug.trim()
+    );
+  }
+
+  const countResult = await countRequest.query(`
     SELECT COUNT(*) AS count
     FROM dbo.Posts p
     WHERE ${whereClause}
   `);
 
-  const result = await pool.request()
+  // Paginated posts query
+  const postsRequest = pool.request()
     .input("offset", sql.Int, offset)
-    .input("limit", sql.Int, limit)
-    .input(
+    .input("limit", sql.Int, limit);
+
+  if (searchTerm.trim()) {
+    postsRequest.input(
       "searchTerm",
       sql.NVarChar(200),
       `%${searchTerm.trim()}%`
-    )
-    .query(`
-      SELECT ${postFields}
-      FROM dbo.Posts p
-      LEFT JOIN dbo.Categories c
-        ON p.CategoryId = c.Id
-      WHERE ${whereClause}
-      ORDER BY ${orderBy}
-      OFFSET @offset ROWS
-      FETCH NEXT @limit ROWS ONLY
-    `);
+    );
+  }
+
+  if (categorySlug.trim()) {
+    postsRequest.input(
+      "categorySlug",
+      sql.NVarChar(120),
+      categorySlug.trim()
+    );
+  }
+
+  const result = await postsRequest.query(`
+    SELECT ${postFields}
+    FROM dbo.Posts p
+    LEFT JOIN dbo.Categories c
+      ON p.CategoryId = c.Id
+    WHERE ${whereClause}
+    ORDER BY ${orderBy}
+    OFFSET @offset ROWS
+    FETCH NEXT @limit ROWS ONLY
+  `);
 
   return {
     posts: result.recordset,
     count: countResult.recordset[0].count
   };
 };
+
