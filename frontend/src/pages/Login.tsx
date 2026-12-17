@@ -15,7 +15,11 @@ interface LoginResponse {
   };
 }
 
-function Login() {
+interface LoginProps {
+  onLogin: () => void;
+}
+
+function Login({ onLogin }: LoginProps) {
   const navigate = useNavigate();
 
   const [email, setEmail] = useState("");
@@ -46,7 +50,8 @@ function Login() {
         JSON.stringify(response.data.user)
       );
 
-      navigate("/admin/comments");
+      onLogin();
+      navigate("/admin/comments", { replace: true });
     } catch (err) {
       console.error("Login failed:", err);
       setError("ایمیل یا رمز عبور اشتباه است.");
@@ -98,4 +103,3 @@ function Login() {
 }
 
 export default Login;
-

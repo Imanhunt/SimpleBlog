@@ -1,5 +1,6 @@
 
 import express from "express";
+import uploadPostMedia from "../middleware/uploadPostMedia";
 
 import {
   getPosts,
@@ -51,12 +52,20 @@ router.get("/paginated", getPaginatedPosts);
 router.get("/:id", getPostById);
 
 // Protected editor routes
-router.post("/", authenticate, requireEditor, createPost);
+// Protected editor routes
+router.post(
+  "/",
+  authenticate,
+  requireEditor,
+  uploadPostMedia,
+  createPost
+);
 
 router.put(
   "/:id",
   authenticate,
   requireEditor,
+  uploadPostMedia,
   updatePost
 );
 

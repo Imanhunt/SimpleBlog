@@ -17,6 +17,10 @@ interface PaginatedPostsResponse {
 function Home() {
   const POSTS_PER_PAGE = 6;
 
+  const serverBaseUrl = (
+    api.defaults.baseURL || "http://localhost:5000/api"
+  ).replace(/\/api\/?$/, "");
+
   const [posts, setPosts] = useState<Post[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -28,7 +32,6 @@ function Home() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalPosts, setTotalPosts] = useState(0);
 
-  // دریافت مطالب از API صفحه‌بندی‌شده
   const fetchPosts = async (
     page: number,
     category: string | null,
@@ -66,7 +69,6 @@ function Home() {
     }
   };
 
-  // دریافت اولیه مطالب و دسته‌بندی‌ها
   useEffect(() => {
     const loadData = async () => {
       try {
@@ -97,24 +99,22 @@ function Home() {
       }
     };
 
-    loadData();
+    void loadData();
   }, []);
 
-  // فیلتر دسته‌بندی
   const handleCategoryClick = async (slug: string | null) => {
     setSelectedCategory(slug);
     setIsSearching(false);
     setSearchTerm("");
 
     await fetchPosts(1, slug, "");
-    
+
     document.getElementById("posts")?.scrollIntoView({
       behavior: "smooth",
       block: "start",
     });
   };
 
-  // جست‌وجوی مطالب
   const handleSearch = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
@@ -136,7 +136,6 @@ function Home() {
     });
   };
 
-  // تغییر صفحه
   const handlePageChange = async (page: number) => {
     if (page < 1 || page > totalPages || loading) return;
 
@@ -152,7 +151,6 @@ function Home() {
     });
   };
 
-  // پاک کردن جست‌وجو
   const handleClearSearch = async () => {
     setSearchTerm("");
     setIsSearching(false);
@@ -236,9 +234,7 @@ function Home() {
             <h2>{isSearching ? "نتایج جست‌وجو" : "آخرین مطالب"}</h2>
           </div>
 
-          <span className="post-count">
-            {totalPosts} مطلب
-          </span>
+          <span className="post-count">{totalPosts} مطلب</span>
         </div>
 
         {loading ? (
@@ -252,6 +248,26 @@ function Home() {
             <div className="posts-grid">
               {posts.map((post) => (
                 <article className="post-card" key={post.id}>
+                  {post.imageUrl && (
+                    <Link
+                      to={`/posts/${post.id}`}
+                      aria-label={`مشاهده ${post.title}`}
+                    >
+                      <img
+                        src={`${serverBaseUrl}${post.imageUrl}`}
+                        alt={post.title}
+                        loading="lazy"
+                        style={{
+                          width: "100%",
+                          height: "220px",
+                          objectFit: "cover",
+                          borderRadius: "10px",
+                          marginBottom: "16px",
+                        }}
+                      />
+                    </Link>
+                  )}
+
                   <div className="post-card-top">
                     <span className="post-category">
                       {post.categoryName ?? "بدون دسته‌بندی"}

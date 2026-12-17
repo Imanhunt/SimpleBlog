@@ -8,6 +8,10 @@ import type { Post, Comment } from "../types";
 function PostDetails() {
   const { id } = useParams<{ id: string }>();
 
+  const serverBaseUrl = (
+    api.defaults.baseURL || "http://localhost:5000/api"
+  ).replace(/\/api\/?$/, "");
+
   const [post, setPost] = useState<Post | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,7 +48,7 @@ function PostDetails() {
     };
 
     if (id) {
-      loadData();
+      void loadData();
     }
   }, [id]);
 
@@ -129,9 +133,47 @@ function PostDetails() {
           <p className="detail-summary">{post.summary}</p>
         )}
 
+        {post.imageUrl && (
+          <div className="detail-media">
+            <img
+              src={`${serverBaseUrl}${post.imageUrl}`}
+              alt={post.title}
+              style={{
+                display: "block",
+                width: "100%",
+                maxHeight: "550px",
+                objectFit: "contain",
+                borderRadius: "12px",
+                margin: "24px auto",
+              }}
+            />
+          </div>
+        )}
+
         <div className="detail-divider" />
 
         <div className="detail-content">{post.content}</div>
+
+        {post.videoUrl && (
+          <div className="detail-media">
+            <h3>ویدئوی مطلب</h3>
+            <video
+              src={`${serverBaseUrl}${post.videoUrl}`}
+              controls
+              preload="metadata"
+              style={{
+                display: "block",
+                width: "100%",
+                maxHeight: "500px",
+                borderRadius: "12px",
+                margin: "20px auto",
+                background: "#000",
+              }}
+            >
+              مرورگر شما از پخش ویدئو پشتیبانی نمی‌کند.
+            </video>
+          </div>
+        )}
 
         <div className="detail-footer">
           <span>نویسنده: SimpleBlog</span>

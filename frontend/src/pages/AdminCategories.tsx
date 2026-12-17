@@ -11,6 +11,7 @@ function AdminCategories() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -23,8 +24,7 @@ function AdminCategories() {
       }
 
       if (
-        message ===
-        "Category cannot be deleted because it contains posts"
+        message === "Category cannot be deleted because it contains posts"
       ) {
         return "این دسته‌بندی دارای مطلب است و قابل حذف نیست.";
       }
@@ -40,6 +40,8 @@ function AdminCategories() {
   const loadCategories = async () => {
     try {
       setLoading(true);
+      setError("");
+
       const response = await api.get<Category[]>("/categories");
       setCategories(response.data);
     } catch (err) {
@@ -57,12 +59,14 @@ function AdminCategories() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!name.trim()) {
+    const trimmedName = name.trim();
+
+    if (!trimmedName) {
       setError("نام دسته‌بندی الزامی است.");
       return;
     }
 
-    if (name.trim().length > 100) {
+    if (trimmedName.length > 100) {
       setError("نام دسته‌بندی نباید بیشتر از ۱۰۰ کاراکتر باشد.");
       return;
     }
@@ -74,12 +78,12 @@ function AdminCategories() {
 
       if (editingId !== null) {
         await api.put(`/categories/${editingId}`, {
-          name: name.trim(),
+          name: trimmedName,
         });
         setSuccess("دسته‌بندی با موفقیت ویرایش شد.");
       } else {
         await api.post("/categories", {
-          name: name.trim(),
+          name: trimmedName,
         });
         setSuccess("دسته‌بندی جدید با موفقیت ایجاد شد.");
       }
@@ -116,15 +120,23 @@ function AdminCategories() {
     if (!confirmed) return;
 
     try {
+      setDeletingId(category.id);
       setError("");
       setSuccess("");
 
       await api.delete(`/categories/${category.id}`);
 
       setSuccess("دسته‌بندی با موفقیت حذف شد.");
+
+      if (editingId === category.id) {
+        handleCancelEdit();
+      }
+
       await loadCategories();
     } catch (err) {
       setError(getErrorMessage(err));
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -158,6 +170,8 @@ function AdminCategories() {
             onChange={(event) => setName(event.target.value)}
             placeholder="نام دسته‌بندی را وارد کنید..."
             maxLength={100}
+            required
+            disabled={saving}
           />
 
           <button type="submit" disabled={saving}>
@@ -173,6 +187,7 @@ function AdminCategories() {
               type="button"
               className="cancel-button"
               onClick={handleCancelEdit}
+              disabled={saving}
             >
               انصراف
             </button>
@@ -201,17 +216,21 @@ function AdminCategories() {
 
               <div className="category-admin-actions">
                 <button
+                  type="button"
                   className="edit-button"
                   onClick={() => handleEdit(category)}
+                  disabled={saving || deletingId !== null}
                 >
                   ویرایش
                 </button>
 
                 <button
+                  type="button"
                   className="delete-button"
                   onClick={() => void handleDelete(category)}
+                  disabled={deletingId !== null || saving}
                 >
-                  حذف
+                  {deletingId === category.id ? "در حال حذف..." : "حذف"}
                 </button>
               </div>
             </article>

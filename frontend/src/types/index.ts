@@ -10,6 +10,8 @@ export interface Post {
   categorySlug: string | null;
   authorId: number | null;
   status: "PUBLISHED" | "DRAFT";
+  imageUrl: string | null;
+  videoUrl: string | null;
   publishedAt: string | null;
   createdAt: string;
   updatedAt: string;

@@ -12,6 +12,8 @@ export interface PostInput {
   categoryId?: number | null;
   authorId?: number | null;
   status?: PostStatus;
+  imageUrl?: string | null;
+  videoUrl?: string | null;
 }
 
 export interface Post {
@@ -25,6 +27,8 @@ export interface Post {
   categorySlug: string | null;
   authorId: number | null;
   status: PostStatus;
+  imageUrl: string | null;
+  videoUrl: string | null;
   publishedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -41,6 +45,8 @@ const postFields = `
   c.Slug AS categorySlug,
   p.AuthorId AS authorId,
   p.Status AS status,
+  p.ImageUrl AS imageUrl,
+  p.VideoUrl AS videoUrl,
   p.PublishedAt AS publishedAt,
   p.CreatedAt AS createdAt,
   p.UpdatedAt AS updatedAt
@@ -168,24 +174,28 @@ export const createNewPost = async (
     .input("title", sql.NVarChar(200), data.title)
     .input("content", sql.NVarChar(sql.MAX), data.content)
     .input("slug", sql.NVarChar(220), slug)
+    .input("imageUrl", sql.NVarChar(500), data.imageUrl ?? null)
+    .input("videoUrl", sql.NVarChar(500), data.videoUrl ?? null)
     .input("summary", sql.NVarChar(500), data.summary || "")
     .input("categoryId", sql.Int, data.categoryId ?? null)
     .input("authorId", sql.Int, data.authorId ?? null)
     .input("status", sql.NVarChar(20), status)
     .query(`
-      INSERT INTO dbo.Posts
-        (Title, Content, Slug, Summary, CategoryId, AuthorId, Status, PublishedAt)
-      OUTPUT inserted.Id AS id
-      VALUES (
-        @title,
-        @content,
-        @slug,
-        @summary,
-        @categoryId,
-        @authorId,
-        @status,
-        CASE WHEN @status = 'PUBLISHED' THEN SYSDATETIME() ELSE NULL END
-      )
+        INSERT INTO dbo.Posts
+          (Title, Content, Slug, Summary, CategoryId, AuthorId, Status, PublishedAt, ImageUrl, VideoUrl)
+        OUTPUT inserted.Id AS id
+        VALUES (
+          @title,
+          @content,
+          @slug,
+          @summary,
+          @categoryId,
+          @authorId,
+          @status,
+          CASE WHEN @status = 'PUBLISHED' THEN SYSDATETIME() ELSE NULL END,
+          @imageUrl,
+          @videoUrl
+        )
     `);
 
   const insertedId = result.recordset[0]?.id;
@@ -256,6 +266,8 @@ export const updatePostById = async (
 
   const result = await pool.request()
     .input("id", sql.Int, id)
+    .input("imageUrl", sql.NVarChar(500), data.imageUrl ?? null)
+    .input("videoUrl", sql.NVarChar(500), data.videoUrl ?? null)
     .input("title", sql.NVarChar(200), data.title)
     .input("content", sql.NVarChar(sql.MAX), data.content)
     .input("slug", sql.NVarChar(220), slug)
@@ -272,6 +284,8 @@ export const updatePostById = async (
         Summary = @summary,
         CategoryId = @categoryId,
         AuthorId = @authorId,
+        ImageUrl = COALESCE(@imageUrl, ImageUrl),
+        VideoUrl = COALESCE(@videoUrl, VideoUrl),
         Status = @status,
         PublishedAt = CASE
           WHEN @status = 'PUBLISHED' AND PublishedAt IS NULL

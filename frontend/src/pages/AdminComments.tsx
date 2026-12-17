@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../api/axios";
 import { logout } from "../utils/auth";
@@ -21,56 +21,60 @@ function AdminComments() {
   const [message, setMessage] = useState("");
   const [processingId, setProcessingId] = useState<number | null>(null);
 
-  const fetchComments = async () => {
+  const fetchComments = useCallback(async (showLoading = true) => {
     try {
-      setLoading(true);
+      if (showLoading) setLoading(true);
       setError("");
 
       const response = await api.get<AdminComment[]>("/comments/admin/all");
-      setComments(response.data);
+
+      setComments(Array.isArray(response.data) ? response.data : []);
     } catch (err) {
-      console.error(err);
-      setError("دریافت نظرات با مشکل مواجه شد.");
+      console.error("Fetch comments error:", err);
+      setError("دریافت نظرات با مشکل مواجه شد. اتصال سرور و ورود مدیر را بررسی کن.");
     } finally {
-      setLoading(false);
+      if (showLoading) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     void fetchComments();
-  }, []);
+  }, [fetchComments]);
 
   const approveComment = async (id: number) => {
     try {
       setProcessingId(id);
+      setError("");
       setMessage("");
 
       await api.patch(`/comments/admin/${id}/approve`);
 
       setMessage("نظر با موفقیت تأیید شد.");
-      await fetchComments();
+      await fetchComments(false);
     } catch (err) {
-      console.error(err);
-      setError("تأیید نظر انجام نشد.");
+      console.error("Approve comment error:", err);
+      setError("تأیید نظر انجام نشد. دوباره تلاش کن.");
     } finally {
       setProcessingId(null);
     }
   };
 
   const deleteComment = async (id: number) => {
-    if (!window.confirm("از حذف این نظر مطمئنی؟")) return;
+    const confirmed = window.confirm("از حذف این نظر مطمئنی؟");
+    if (!confirmed) return;
 
     try {
       setProcessingId(id);
+      setError("");
       setMessage("");
 
       await api.delete(`/comments/admin/${id}`);
 
       setMessage("نظر با موفقیت حذف شد.");
-      await fetchComments();
+      await fetchComments(false);
     } catch (err) {
-      console.error(err);
-      setError("حذف نظر انجام نشد.");
+      console.error("Delete comment error:", err);
+      setError("حذف نظر انجام نشد. دوباره تلاش کن.");
     } finally {
       setProcessingId(null);
     }
@@ -78,6 +82,10 @@ function AdminComments() {
 
   const pendingCount = comments.filter(
     (comment) => comment.status === "PENDING"
+  ).length;
+
+  const approvedCount = comments.filter(
+    (comment) => comment.status === "APPROVED"
   ).length;
 
   return (
@@ -88,15 +96,19 @@ function AdminComments() {
           <p>بررسی، تأیید و حذف نظرات کاربران</p>
         </div>
 
-        <Link to="/" className="admin-home-link">
-          بازگشت به وبلاگ
-        </Link>
+        <div className="admin-heading-actions">
+          <Link to="/" className="admin-home-link">
+            بازگشت به وبلاگ
+          </Link>
 
-        
-        <button className="logout-button" onClick={logout}>
+          <button
+            type="button"
+            className="logout-button"
+            onClick={logout}
+          >
             خروج از حساب
-        </button>
-
+          </button>
+        </div>
       </div>
 
       <div className="admin-stats">
@@ -108,6 +120,11 @@ function AdminComments() {
         <div className="admin-stat">
           <span>در انتظار تأیید</span>
           <strong>{pendingCount}</strong>
+        </div>
+
+        <div className="admin-stat">
+          <span>تأیید شده</span>
+          <strong>{approvedCount}</strong>
         </div>
       </div>
 
@@ -145,27 +162,36 @@ function AdminComments() {
                 <span>شناسه نظر: {comment.id}</span>
                 <span>شناسه مطلب: {comment.postId}</span>
                 <span>
-                  {new Date(comment.createdAt).toLocaleDateString("fa-IR")}
+                  {comment.createdAt &&
+                  !Number.isNaN(new Date(comment.createdAt).getTime())
+                    ? new Date(comment.createdAt).toLocaleDateString("fa-IR")
+                    : "تاریخ نامشخص"}
                 </span>
               </div>
 
               <div className="admin-comment-actions">
                 {comment.status === "PENDING" && (
                   <button
+                    type="button"
                     className="approve-button"
                     disabled={processingId !== null}
                     onClick={() => approveComment(comment.id)}
                   >
-                    تأیید نظر
+                    {processingId === comment.id
+                      ? "در حال پردازش..."
+                      : "تأیید نظر"}
                   </button>
                 )}
 
                 <button
+                  type="button"
                   className="delete-button"
                   disabled={processingId !== null}
                   onClick={() => deleteComment(comment.id)}
                 >
-                  حذف نظر
+                  {processingId === comment.id
+                    ? "در حال پردازش..."
+                    : "حذف نظر"}
                 </button>
               </div>
             </article>

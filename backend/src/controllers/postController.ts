@@ -1,5 +1,7 @@
 
 import { Request, Response } from "express";
+import fs from "fs/promises";
+import path from "path";
 import {
   getAllPosts,
   getAllPostsForEditor,
@@ -22,6 +24,51 @@ type AuthenticatedRequest = Request & {
     email: string;
     role: string;
   };
+};
+
+type UploadedFiles = {
+  image?: Express.Multer.File[];
+  video?: Express.Multer.File[];
+};
+
+const getUploadedFiles = (req: Request): UploadedFiles => {
+  return (req.files || {}) as UploadedFiles;
+};
+
+// حذف فایل‌های تازه آپلودشده در صورت شکست عملیات
+const cleanupUploadedFiles = async (req: Request): Promise<void> => {
+  const files = getUploadedFiles(req);
+
+  for (const file of [...(files.image || []), ...(files.video || [])]) {
+    try {
+      await fs.unlink(file.path);
+    } catch (error) {
+      console.error("Uploaded file cleanup error:", error);
+    }
+  }
+};
+
+// حذف فایل قبلی فقط از پوشه uploads
+const deleteMediaFile = async (
+  mediaUrl: string | null | undefined
+): Promise<void> => {
+  if (!mediaUrl || !mediaUrl.startsWith("/uploads/")) return;
+
+  const filename = path.basename(mediaUrl);
+  const uploadDir = path.resolve(process.cwd(), "uploads");
+  const filePath = path.resolve(uploadDir, filename);
+
+  if (path.dirname(filePath) !== uploadDir) return;
+
+  try {
+    await fs.unlink(filePath);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+
+    if (code !== "ENOENT") {
+      console.error("Media file deletion error:", error);
+    }
+  }
 };
 
 // Public: get published posts
@@ -105,7 +152,27 @@ export const createPost = async (
   req: AuthenticatedRequest,
   res: Response
 ): Promise<void> => {
+  let keepUploadedFiles = false;
+
   try {
+    const files = getUploadedFiles(req);
+    const imageFile = files.image?.[0];
+    const videoFile = files.video?.[0];
+
+    if (imageFile && imageFile.size > 5 * 1024 * 1024) {
+      res.status(400).json({
+        message: "Image size must not exceed 5MB"
+      });
+      return;
+    }
+
+    if (videoFile && videoFile.size > 100 * 1024 * 1024) {
+      res.status(400).json({
+        message: "Video size must not exceed 100MB"
+      });
+      return;
+    }
+
     const {
       title,
       content,
@@ -163,7 +230,9 @@ export const createPost = async (
           ? null
           : Number(categoryId),
       authorId: req.user?.id ?? null,
-      status: (status || "DRAFT") as PostStatus
+      status: (status || "DRAFT") as PostStatus,
+      imageUrl: imageFile ? `/uploads/${imageFile.filename}` : null,
+      videoUrl: videoFile ? `/uploads/${videoFile.filename}` : null
     };
 
     const post = await createNewPost(data);
@@ -173,6 +242,8 @@ export const createPost = async (
       return;
     }
 
+    keepUploadedFiles = true;
+
     res.status(201).json({
       message: "Post created successfully",
       post
@@ -180,6 +251,10 @@ export const createPost = async (
   } catch (error) {
     console.error("Create post error:", error);
     res.status(500).json({ message: "Failed to create post" });
+  } finally {
+    if (!keepUploadedFiles) {
+      await cleanupUploadedFiles(req);
+    }
   }
 };
 
@@ -241,7 +316,27 @@ export const updatePost = async (
   req: AuthenticatedRequest,
   res: Response
 ): Promise<void> => {
+  let keepUploadedFiles = false;
+
   try {
+    const files = getUploadedFiles(req);
+    const imageFile = files.image?.[0];
+    const videoFile = files.video?.[0];
+
+    if (imageFile && imageFile.size > 5 * 1024 * 1024) {
+      res.status(400).json({
+        message: "Image size must not exceed 5MB"
+      });
+      return;
+    }
+
+    if (videoFile && videoFile.size > 100 * 1024 * 1024) {
+      res.status(400).json({
+        message: "Video size must not exceed 100MB"
+      });
+      return;
+    }
+
     const id = Number(req.params.id);
 
     const {
@@ -318,7 +413,13 @@ export const updatePost = async (
             ? null
             : Number(categoryId),
       authorId: existingPost.authorId ?? req.user?.id ?? null,
-      status: (status || existingPost.status) as PostStatus
+      status: (status || existingPost.status) as PostStatus,
+      imageUrl: imageFile
+        ? `/uploads/${imageFile.filename}`
+        : existingPost.imageUrl,
+      videoUrl: videoFile
+        ? `/uploads/${videoFile.filename}`
+        : existingPost.videoUrl
     };
 
     const post = await updatePostById(id, data);
@@ -328,6 +429,16 @@ export const updatePost = async (
       return;
     }
 
+    keepUploadedFiles = true;
+
+    if (imageFile) {
+      await deleteMediaFile(existingPost.imageUrl);
+    }
+
+    if (videoFile) {
+      await deleteMediaFile(existingPost.videoUrl);
+    }
+
     res.json({
       message: "Post updated successfully",
       post
@@ -335,6 +446,10 @@ export const updatePost = async (
   } catch (error) {
     console.error("Update post error:", error);
     res.status(500).json({ message: "Failed to update post" });
+  } finally {
+    if (!keepUploadedFiles) {
+      await cleanupUploadedFiles(req);
+    }
   }
 };
 
@@ -351,12 +466,24 @@ export const deletePost = async (
       return;
     }
 
+    // دریافت اطلاعات مطلب قبل از حذف
+    const existingPost = await findPostById(id);
+
+    if (!existingPost) {
+      res.status(404).json({ message: "Post not found" });
+      return;
+    }
+
     const post = await deletePostById(id);
 
     if (!post) {
       res.status(404).json({ message: "Post not found" });
       return;
     }
+
+    // حذف فایل‌های رسانه‌ای پس از حذف موفق مطلب
+    await deleteMediaFile(existingPost.imageUrl);
+    await deleteMediaFile(existingPost.videoUrl);
 
     res.json({
       message: "Post deleted successfully",
@@ -369,7 +496,6 @@ export const deletePost = async (
     });
   }
 };
-
 
 export const searchPosts = async (
   req: Request,

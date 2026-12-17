@@ -17,9 +17,19 @@ function PostForm() {
   const [categoryId, setCategoryId] = useState("");
   const [status, setStatus] = useState<"DRAFT" | "PUBLISHED">("DRAFT");
 
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+
+  const [currentImageUrl, setCurrentImageUrl] = useState<string | null>(null);
+  const [currentVideoUrl, setCurrentVideoUrl] = useState<string | null>(null);
+
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const serverBaseUrl = (
+    api.defaults.baseURL || "http://localhost:5000/api"
+  ).replace(/\/api\/?$/, "");
 
   useEffect(() => {
     const loadFormData = async () => {
@@ -40,10 +50,15 @@ function PostForm() {
           setTitle(post.title);
           setContent(post.content);
           setSummary(post.summary || "");
+
           setCategoryId(
             post.categoryId ? String(post.categoryId) : ""
           );
+
           setStatus(post.status);
+
+          setCurrentImageUrl(post.imageUrl);
+          setCurrentVideoUrl(post.videoUrl);
         }
       } catch (err) {
         console.error(err);
@@ -69,28 +84,49 @@ function PostForm() {
       return;
     }
 
+    if (imageFile && imageFile.size > 5 * 1024 * 1024) {
+      setError("حجم تصویر نباید بیشتر از ۵ مگابایت باشد.");
+      return;
+    }
+
+    if (videoFile && videoFile.size > 100 * 1024 * 1024) {
+      setError("حجم ویدئو نباید بیشتر از ۱۰۰ مگابایت باشد.");
+      return;
+    }
+
     try {
       setSaving(true);
       setError("");
 
-      const postData = {
-        title: title.trim(),
-        content: content.trim(),
-        summary: summary.trim(),
-        categoryId: categoryId ? Number(categoryId) : null,
-        status,
-      };
+      const formData = new FormData();
+
+      formData.append("title", title.trim());
+      formData.append("content", content.trim());
+      formData.append("summary", summary.trim());
+      formData.append("status", status);
+
+      if (categoryId) {
+        formData.append("categoryId", categoryId);
+      }
+
+      if (imageFile) {
+        formData.append("image", imageFile);
+      }
+
+      if (videoFile) {
+        formData.append("video", videoFile);
+      }
 
       if (isEditing) {
-        await api.put(`/posts/${id}`, postData);
+        await api.put(`/posts/${id}`, formData);
       } else {
-        await api.post("/posts", postData);
+        await api.post("/posts", formData);
       }
 
       navigate("/admin/posts");
     } catch (err) {
       console.error(err);
-      setError("ذخیره مطلب انجام نشد. اطلاعات را بررسی کنید.");
+      setError("ذخیره مطلب انجام نشد. اطلاعات و فایل‌های انتخاب‌شده را بررسی کنید.");
     } finally {
       setSaving(false);
     }
@@ -159,9 +195,77 @@ function PostForm() {
           />
         </div>
 
+        <div className="form-group">
+          <label htmlFor="post-image">
+            تصویر مطلب (حداکثر ۵ مگابایت)
+          </label>
+
+          <input
+            id="post-image"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            onChange={(event) =>
+              setImageFile(event.target.files?.[0] ?? null)
+            }
+          />
+
+          {imageFile && (
+            <small>تصویر انتخاب‌شده: {imageFile.name}</small>
+          )}
+
+          {currentImageUrl && !imageFile && (
+            <div className="media-preview">
+              <p>تصویر فعلی مطلب:</p>
+              <img
+                src={`${serverBaseUrl}${currentImageUrl}`}
+                alt="تصویر فعلی مطلب"
+                style={{
+                  maxWidth: "300px",
+                  maxHeight: "200px",
+                  objectFit: "contain"
+                }}
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="post-video">
+            ویدئوی مطلب (حداکثر ۱۰۰ مگابایت)
+          </label>
+
+          <input
+            id="post-video"
+            type="file"
+            accept="video/mp4,video/webm,video/ogg"
+            onChange={(event) =>
+              setVideoFile(event.target.files?.[0] ?? null)
+            }
+          />
+
+          {videoFile && (
+            <small>ویدئوی انتخاب‌شده: {videoFile.name}</small>
+          )}
+
+          {currentVideoUrl && !videoFile && (
+            <div className="media-preview">
+              <p>ویدئوی فعلی مطلب:</p>
+              <video
+                src={`${serverBaseUrl}${currentVideoUrl}`}
+                controls
+                style={{
+                  maxWidth: "100%",
+                  maxHeight: "300px"
+                }}
+              />
+            </div>
+          )}
+        </div>
+
         <div className="form-row">
           <div className="form-group">
             <label htmlFor="post-category">دسته‌بندی</label>
+
             <select
               id="post-category"
               value={categoryId}
@@ -179,6 +283,7 @@ function PostForm() {
 
           <div className="form-group">
             <label htmlFor="post-status">وضعیت مطلب</label>
+
             <select
               id="post-status"
               value={status}

@@ -26,7 +26,7 @@ function AdminDashboard() {
           await Promise.all([
             api.get<Post[]>("/posts/admin/all"),
             api.get<Category[]>("/categories"),
-            api.get<Comment[]>("/comments/admin/all")
+            api.get<Comment[]>("/comments/admin/all"),
           ]);
 
         setPosts(postsResponse.data);
@@ -40,7 +40,7 @@ function AdminDashboard() {
       }
     };
 
-    fetchDashboardData();
+    void fetchDashboardData();
   }, []);
 
   const publishedPosts = posts.filter(
@@ -55,6 +55,17 @@ function AdminDashboard() {
     (comment) => comment.status === "PENDING"
   ).length;
 
+  const imagePosts = posts.filter((post) => post.imageUrl).length;
+  const videoPosts = posts.filter((post) => post.videoUrl).length;
+
+  const recentPosts = [...posts]
+    .sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() -
+        new Date(a.createdAt).getTime()
+    )
+    .slice(0, 5);
+
   return (
     <main className="admin-container">
       <div className="admin-heading">
@@ -62,50 +73,103 @@ function AdminDashboard() {
           <h1>داشبورد مدیریت</h1>
           <p>به پنل مدیریت SimpleBlog خوش آمدید.</p>
         </div>
+
+        <Link to="/admin/posts/new" className="create-post-button">
+          + ایجاد مطلب جدید
+        </Link>
       </div>
 
       {loading ? (
-        <p>در حال دریافت آمار...</p>
+        <p className="message">در حال دریافت آمار...</p>
       ) : error ? (
         <p className="error-message">{error}</p>
       ) : (
-        <div className="admin-dashboard-stats">
-          <div className="admin-stat-card">
-            <span>📝</span>
-            <h3>کل مطالب</h3>
-            <strong>{posts.length}</strong>
+        <>
+          <div className="admin-dashboard-stats">
+            <div className="admin-stat-card">
+              <span>📝</span>
+              <h3>کل مطالب</h3>
+              <strong>{posts.length}</strong>
+            </div>
+
+            <div className="admin-stat-card">
+              <span>🌐</span>
+              <h3>مطالب منتشرشده</h3>
+              <strong>{publishedPosts}</strong>
+            </div>
+
+            <div className="admin-stat-card">
+              <span>📄</span>
+              <h3>پیش‌نویس‌ها</h3>
+              <strong>{draftPosts}</strong>
+            </div>
+
+            <div className="admin-stat-card">
+              <span>📁</span>
+              <h3>دسته‌بندی‌ها</h3>
+              <strong>{categories.length}</strong>
+            </div>
+
+            <div className="admin-stat-card">
+              <span>💬</span>
+              <h3>کل نظرات</h3>
+              <strong>{comments.length}</strong>
+            </div>
+
+            <div className="admin-stat-card">
+              <span>⏳</span>
+              <h3>نظرات در انتظار تأیید</h3>
+              <strong>{pendingComments}</strong>
+            </div>
+
+            <div className="admin-stat-card">
+              <span>🖼️</span>
+              <h3>مطالب دارای تصویر</h3>
+              <strong>{imagePosts}</strong>
+            </div>
+
+            <div className="admin-stat-card">
+              <span>🎬</span>
+              <h3>مطالب دارای ویدئو</h3>
+              <strong>{videoPosts}</strong>
+            </div>
           </div>
 
-          <div className="admin-stat-card">
-            <span>🌐</span>
-            <h3>مطالب منتشرشده</h3>
-            <strong>{publishedPosts}</strong>
-          </div>
+          <h2 className="admin-section-title">آخرین مطالب</h2>
 
-          <div className="admin-stat-card">
-            <span>📄</span>
-            <h3>پیش‌نویس‌ها</h3>
-            <strong>{draftPosts}</strong>
-          </div>
+          <section className="admin-posts-list">
+            {recentPosts.length === 0 ? (
+              <p className="message">هنوز مطلبی ثبت نشده است.</p>
+            ) : (
+              recentPosts.map((post) => (
+                <article className="admin-post-card" key={post.id}>
+                  <div className="admin-post-info">
+                    <h2>{post.title}</h2>
+                    <p>{post.summary || "بدون خلاصه"}</p>
+                    <div className="admin-post-meta">
+                      <span>شناسه: {post.id}</span>
+                      <span>
+                        {new Date(post.createdAt).toLocaleDateString("fa-IR")}
+                      </span>
+                      <span>
+                        {post.status === "PUBLISHED"
+                          ? "منتشرشده"
+                          : "پیش‌نویس"}
+                      </span>
+                    </div>
+                  </div>
 
-          <div className="admin-stat-card">
-            <span>📁</span>
-            <h3>دسته‌بندی‌ها</h3>
-            <strong>{categories.length}</strong>
-          </div>
-
-          <div className="admin-stat-card">
-            <span>💬</span>
-            <h3>کل نظرات</h3>
-            <strong>{comments.length}</strong>
-          </div>
-
-          <div className="admin-stat-card">
-            <span>⏳</span>
-            <h3>نظرات در انتظار تأیید</h3>
-            <strong>{pendingComments}</strong>
-          </div>
-        </div>
+                  <Link
+                    to={`/admin/posts/${post.id}/edit`}
+                    className="edit-post-button"
+                  >
+                    ویرایش
+                  </Link>
+                </article>
+              ))
+            )}
+          </section>
+        </>
       )}
 
       <h2 className="admin-section-title">بخش‌های مدیریت</h2>

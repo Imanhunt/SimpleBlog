@@ -8,6 +8,35 @@ import {
   deleteCategory
 } from "../models/categoryModel";
 
+const isValidBody = (body: unknown): body is Record<string, unknown> => {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    !Array.isArray(body)
+  );
+};
+
+const getSqlErrorNumber = (error: unknown): number | undefined => {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "number" in error &&
+    typeof error.number === "number"
+  ) {
+    return error.number;
+  }
+
+  return undefined;
+};
+
+const isValidCategoryName = (name: unknown): name is string => {
+  return (
+    typeof name === "string" &&
+    name.trim().length > 0 &&
+    name.trim().length <= 100
+  );
+};
+
 export const getCategories = async (
   _req: Request,
   res: Response
@@ -17,7 +46,9 @@ export const getCategories = async (
     res.json(categories);
   } catch (error) {
     console.error("Get categories error:", error);
-    res.status(500).json({ message: "Failed to get categories" });
+    res.status(500).json({
+      message: "Failed to get categories"
+    });
   }
 };
 
@@ -29,21 +60,27 @@ export const getCategory = async (
     const id = Number(req.params.id);
 
     if (!Number.isInteger(id) || id <= 0) {
-      res.status(400).json({ message: "Invalid category ID" });
+      res.status(400).json({
+        message: "Invalid category ID"
+      });
       return;
     }
 
     const category = await getCategoryById(id);
 
     if (!category) {
-      res.status(404).json({ message: "Category not found" });
+      res.status(404).json({
+        message: "Category not found"
+      });
       return;
     }
 
     res.json(category);
   } catch (error) {
     console.error("Get category error:", error);
-    res.status(500).json({ message: "Failed to get category" });
+    res.status(500).json({
+      message: "Failed to get category"
+    });
   }
 };
 
@@ -52,20 +89,23 @@ export const addCategory = async (
   res: Response
 ): Promise<void> => {
   try {
+    if (!isValidBody(req.body)) {
+      res.status(400).json({
+        message: "Invalid request body"
+      });
+      return;
+    }
+
     const { name } = req.body;
 
-    if (
-      typeof name !== "string" ||
-      !name.trim() ||
-      name.trim().length > 100
-    ) {
+    if (!isValidCategoryName(name)) {
       res.status(400).json({
         message: "Category name is required and must be at most 100 characters"
       });
       return;
     }
 
-    const category = await createCategory(name);
+    const category = await createCategory(name.trim());
 
     res.status(201).json({
       message: "Category created successfully",
@@ -73,7 +113,19 @@ export const addCategory = async (
     });
   } catch (error) {
     console.error("Create category error:", error);
-    res.status(500).json({ message: "Failed to create category" });
+
+    const errorNumber = getSqlErrorNumber(error);
+
+    if (errorNumber === 2601 || errorNumber === 2627) {
+      res.status(409).json({
+        message: "A category with this slug already exists"
+      });
+      return;
+    }
+
+    res.status(500).json({
+      message: "Failed to create category"
+    });
   }
 };
 
@@ -83,28 +135,36 @@ export const editCategory = async (
 ): Promise<void> => {
   try {
     const id = Number(req.params.id);
-    const { name } = req.body;
 
     if (!Number.isInteger(id) || id <= 0) {
-      res.status(400).json({ message: "Invalid category ID" });
+      res.status(400).json({
+        message: "Invalid category ID"
+      });
       return;
     }
 
-    if (
-      typeof name !== "string" ||
-      !name.trim() ||
-      name.trim().length > 100
-    ) {
+    if (!isValidBody(req.body)) {
+      res.status(400).json({
+        message: "Invalid request body"
+      });
+      return;
+    }
+
+    const { name } = req.body;
+
+    if (!isValidCategoryName(name)) {
       res.status(400).json({
         message: "Category name is required and must be at most 100 characters"
       });
       return;
     }
 
-    const category = await updateCategory(id, name);
+    const category = await updateCategory(id, name.trim());
 
     if (!category) {
-      res.status(404).json({ message: "Category not found" });
+      res.status(404).json({
+        message: "Category not found"
+      });
       return;
     }
 
@@ -114,7 +174,19 @@ export const editCategory = async (
     });
   } catch (error) {
     console.error("Update category error:", error);
-    res.status(500).json({ message: "Failed to update category" });
+
+    const errorNumber = getSqlErrorNumber(error);
+
+    if (errorNumber === 2601 || errorNumber === 2627) {
+      res.status(409).json({
+        message: "A category with this slug already exists"
+      });
+      return;
+    }
+
+    res.status(500).json({
+      message: "Failed to update category"
+    });
   }
 };
 
@@ -126,14 +198,18 @@ export const removeCategory = async (
     const id = Number(req.params.id);
 
     if (!Number.isInteger(id) || id <= 0) {
-      res.status(400).json({ message: "Invalid category ID" });
+      res.status(400).json({
+        message: "Invalid category ID"
+      });
       return;
     }
 
     const category = await deleteCategory(id);
 
     if (!category) {
-      res.status(404).json({ message: "Category not found" });
+      res.status(404).json({
+        message: "Category not found"
+      });
       return;
     }
 
@@ -144,8 +220,15 @@ export const removeCategory = async (
   } catch (error) {
     console.error("Delete category error:", error);
 
-    res.status(409).json({
-      message: "Category cannot be deleted because it may contain posts"
+    if (getSqlErrorNumber(error) === 547) {
+      res.status(409).json({
+        message: "Category cannot be deleted because it contains posts"
+      });
+      return;
+    }
+
+    res.status(500).json({
+      message: "Failed to delete category"
     });
   }
 };
